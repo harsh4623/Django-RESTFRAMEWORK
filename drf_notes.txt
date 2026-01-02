@@ -1,0 +1,689 @@
+# Django REST framework:
+
+# First create a virtual Environment:-
+:- goto the project root directory
+:- python -m venv env
+:- source env/bin/activate
+:- pip install django 
+:- django-admin startproject django_rest_main .
+:- now start server :- python3 manage.py runserver
+
+:- now install the django-rest-framework
+-   pip install djangorestframework
+
+:- now add this inside the settings.py
+- inside the INSTALLED_APPS :- 'rest_framework'
+
+# Web application Endpoints:-
+- users can directly access it from web browser
+- http://127.0.0.1:8000/students/
+
+
+# API Endpoints:-
+- returns the data to integrate into the frontend
+- http://127.0.0.1:8000/api/v1/students/
+
+
+# now lets first create an app:- students
+:- python3 manage.py startapp students
+:- register app inside the settings.py
+
+# So here we have basically create a Web application End Points
+:- now create the urls.py file inside the students app
+:- now create a url path for students in main project folder urls.py file and app folder urls.py file.
+:- now create a basic view for this url.
+
+# now lets create a API endpoints:
+:- first create a application named :- api => python3 manage.py startapp api
+:- now create the urls.py file inside the api app
+:- now create a url path for students in main project folder urls.py file and app folder urls.py file.
+:- now create a basic view for this url.
+
+def studentView(req):
+    students={ 
+        'id':1,
+        'name':'John Doe',
+        'class':'Computer Science',
+    }
+    return JsonResponse(students)
+
+
+# http://127.0.0.1:8000/api/v1/students/
+output:-
+{
+  "id": 1,
+  "name": "John Doe",
+  "class": "Computer Science"
+}
+
+:- till now we are returning the static data 
+
+# now let's return the dynamic data
+:- first we have 18 unapplied migrations so => python3 manage.py migrate 
+
+# now create one super user:
+- python3 manage.py createsuperuser
+
+# Now inside the students app  create one model -> students
+:- do migrations and migrate after creating a model.
+
+
+# if i write below code for dynamic get data from the model then i get an error
+# In order to allow non-dict objects to be serialized set the safe parameter to False.
+# # provide the dynamic data
+def studentView(req):
+    students=Student.objects.all()
+    print(students)
+    # return JsonResponse(students)
+    # return JsonResponse(students,safe=False) # if i add safe=False then also i get an error 
+    # because we get an queryset , we have to convert it into a list
+
+# how?
+def studentView(req):
+    students=Student.objects.all()
+    students_list=list(students.values())
+    print(students_list)
+    return JsonResponse(students_list,safe=False)
+ 
+# Serializers :- 
+Serializers are used to convert complex data types, such as Django model instances,
+into Python data types that can be easily rendered into JSON, XML, 
+or other content types. Serializers also provide deserialization, allowing parsed data
+to be converted back into complex types after first validating the incoming data. 
+
+
+# Function based view GET Method:-
+
+:- now inside the api folder -> 
+:- create a file - serializers.py
+----------------------------------------
+from rest_framework import serializers
+from students.models import Student
+
+class StudentSerializer(serializers.Serializer):
+    class Meta:
+        model=Student
+        fields='__all__'
+ ----------------------------------------
+
+ # now include this into the api/views.py
+
+ # with the use of serializer
+
+from django.shortcuts import render
+from django.http import JsonResponse
+from students.models import Student
+from .serializers import StudentSerializer
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.decorators import api_view
+
+
+@api_view(['GET'])  # for specified view for GET request
+def studentView(req):
+    if req.method == 'GET':
+        students=Student.objects.all()
+
+        # I pass the query into the serializer ( i also specified many=True ( beacause more than one students))
+        serializer=StudentSerializer(students,many=True)
+        print(serializer.data)
+        print(serializer)
+
+        return Response(serializer.data,status=status.HTTP_200_OK)
+
+
+
+
+
+# Here we have defined the view function for both get and post request
+    @api_view(['GET','POST'])
+    def studentView(req):
+        # Here if our req is GET in this case perform below operations
+        if req.method == 'GET':
+            students=Student.objects.all()
+
+            # I pass the query into the serializer ( i also specified many=True ( beacause more than one students))
+            serializer=StudentSerializer(students,many=True)
+
+            print(serializer)
+            print(serializer.data)
+
+            return Response(serializer.data,status=status.HTTP_200_OK) 
+    
+
+
+# now below i modified view function for post req also
+
+    # here if our req is POST in this case perform below operations
+    elif req.method == 'POST':
+
+        # Here we are get the requested data and passed into the serializer object
+        serializer=StudentSerializer(data=req.data)
+
+        # Then we are validating the serializer object
+        # If it is valid then we are saved inside the model
+        if serializer.is_valid():
+            serializer.save()
+
+            return Response(serializer.data,status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors,status=status.HTTP_400_BAD_REQUEST)
+
+
+
+# now let's work on student detail view
+
+;- go to api/urls.py file and make urls for studentdetailview
+:- also create a studentdetailview view inside the api/views.py file
+
+@api_view(['GET','PUT','DELETE'])
+def studentDetailView(req,pk):
+
+    # first we are getting the details of the specific pk value student
+    try:
+        student=Student.objects.get(pk=pk)
+ 
+    except Student.DoesNotExist:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    
+    # Now if the request is GET then we are returning the data of the student
+    if req.method == 'GET':
+        serializer=StudentSerializer(student)
+        return Response(serializer.data,status=status.HTTP_200_OK)
+    
+
+    # Now if the request is PUT means we want to update the student data
+    # In that case we are taking request data from the user
+    # then we are passing to serialzier and if it is valid then we are stored into the database
+    # and if it is not valid then we will throw an error message
+    elif req.method == 'PUT':
+        serializer=StudentSerializer(student,data=req.data)
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data,status=status.HTTP_200_OK)
+
+        else:
+            return Response(serializer.errors,status=status.HTTP_400_BAD_REQUEST)
+        
+    
+    # here now if we want to delete our object
+    elif req.method == 'DELETE':
+        student.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# Now LET's Work on classs based views for serializer
+
+:- create new app name - "employee"
+:- include in the settings.py file
+
+:- now create a models of employee
+:- register it in the admin.py
+:- makemigrations and migrate
+
+:- now create  serializer for the Employeee
+
+:- now create the urls in api/urls.py
+
+:- now create a serializers for employee
+class EmployeeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=Employee
+        fields='__all__'  
+
+
+:-  create a class based views for get method
+
+# for class based views
+from rest_framework.views import APIView  # it used for classbased views
+from employees.models import Employee
+from .serializers import EmployeeSerializer
+class Employees(APIView):
+
+    def get(self,req):
+        employees=Employee.objects.all()
+        serializers=EmployeeSerializer(employees,many=True)
+        return Response(serializers.data,status=status.HTTP_200_OK
+
+
+# same we can create the post function for posting data
+def post(self,req):
+        serializer=EmployeeSerializer(data=req.data)
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data,status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors,status=status.HTTP_400_BAD_REQUEST)
+
+# so here we have not required any api_view decorator to specify the get/post method
+:- we simply define it using the get/post functionalities.      
+
+# same we have created a class for particular employee details -> get/put/post
+
+
+
+
+# Mixins:-
+
+:- mixins are reusable code classes in object-oriented programming to provide specific functionalities
+
+:- in djangorestframework , mixins are used to add common functionalities to views
+
+- create
+- read
+- update
+- delete
+
+mixins:- 
+--------
+- ListModelMixin :- list()
+- CreateModelMixin :- create()
+- RetrieveModelMixin :- retrieve()
+- UpdateModelMixin :- update()
+- DestroyModelMixin :- destoy()
+
+
+:- api/views.py
+
+# mixins code :-
+
+# mixins.ListModelMixin : for fetching the object
+# mixins.CreateModelMixin : for creating the object
+class Employees(mixins.ListModelMixin,mixins.CreateModelMixin,generics.GenericAPIView):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+
+    def get(self,req):
+        return self.list(req)
+
+    def post(self,req):
+        return self.create(req)
+    
+class EmployeesDetail(mixins.RetrieveModelMixin,mixins.UpdateModelMixin,mixins.DestroyModelMixin,generics.GenericAPIView):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+
+    def get(self,req,pk):
+        return self.retrieve(req,pk)
+    
+    def put(self,req,pk):
+        return self.update(req,pk)
+    
+    def delete(self,req,pk):
+        return self.destroy(req,pk)
+
+
+
+# Generics:-
+
+# generics
+
+class Employees(generics.ListAPIView,generics.CreateAPIView):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+
+# class EmployeesDetail(generics.RetrieveAPIView,generics.UpdateAPIView,generics.DestroyAPIView):
+#     queryset=Employee.objects.all()
+#     serializer_class=EmployeeSerializer
+#     lookup_field='pk'
+
+# this is simple then above 
+#  here we have included all the functionalities of above using simple import generixs.RetrieveUpdateDestroyAPIView
+class EmployeesDetail(generics.RetrieveUpdateDestroyAPIView):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+    lookup_field='pk'
+
+
+
+
+
+# ViewSets:
+
+# viewsets.ViewSet 
+- list()
+- create()
+- retrieve()
+- update()
+- delete()
+(Note :- refer the code in the api/views.py file)
+
+:- viewsets.ModelViewSet 
+- takes only queryset and serializer_class and automatically provides both pk based and non-pk based operations.
+(Note:- refer the code in the api/views/py file)
+
+
+
+
+# Nested Serializer Introduction:- 
+:- lets suppose we have a nested data 
+like :- {
+    {
+        'id':1,
+        'comments':[
+            {
+                "id":1,
+                "comment":'comment 1',
+                ....
+            },
+            {
+                "id":2,
+                "comment":'comment 2',
+                ....
+            },
+            {
+                "id":3,
+                "comment":'comment 3',
+                ....
+            }
+        ]
+    }
+    ,
+    {
+        'id':2,
+        'comments':[
+            {
+                "id":1,
+                "comment":'comment 1',
+                ....
+            },
+            {
+                "id":2,
+                "comment":'comment 2',
+                ....
+            },
+            {
+                "id":3,
+                "comment":'comment 3',
+                ....
+            }
+        ]
+    }
+}
+
+:- in this type of data if we want to access the comments data then /
+
+
+# let's create a new app blogs
+:- regitser in settings.py
+:- create a model of blog and comment
+:- make migrations and migrate
+
+
+:- create a 2 serializer in the blogs/serializers.py file
+from rest_framework import serializers
+from .models import Blog,Comment
+
+class CommentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=Comment
+        fields="__all__"
+
+
+class BlogSerializer(serializers.ModelSerializer):
+
+    comments=CommentSerializer(many=True,read_only=True)
+    class Meta:
+        model=Blog
+        fields="__all__" 
+
+
+
+:-  create a urls and views for this 2
+
+:- for showcasing the comments associated with blogs modified the serialzier code to include comments in the blogs
+
+from rest_framework import serializers
+from .models import Blog,Comment
+
+class CommentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model=Comment
+        fields="__all__"
+
+
+class BlogSerializer(serializers.ModelSerializer):
+
+    # Modified Code
+    # It is for nested serializers ( include the comments in the blogs )
+    comments=CommentSerializer(many=True,read_only=True)
+    class Meta:
+        model=Blog
+        fields="__all__" 
+
+
+# api/views.py
+
+## nested SErializers2
+class BlogView(generics.ListCreateAPIView,generics.DestroyAPIView):
+    queryset=Blog.objects.all()
+    serializer_class=BlogSerializer
+
+class CommentView(generics.ListCreateAPIView):
+    queryset=Comment.objects.all()  
+    serializer_class=CommentSerializer
+
+
+class BlogDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset=Blog.objects.all()
+    serializer_class=BlogSerializer
+    lookup_field='pk'
+
+class CommentDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset=Comment.objects.all()
+    serializer_class=CommentSerializer
+    lookup_field='pk'
+
+# api/urls.py:-
+ # for nested Serializers
+    path('blogs/',views.BlogView.as_view()),
+    path('comments/',views.CommentView.as_view()),
+    path('blogs/<int:pk>/',views.BlogDetailView.as_view()),
+    path('comments/<int:pk>/',views.CommentDetailView.as_view()),
+
+
+
+# Pagination :-
+
+:- PageNumberPagination:-
+-   /blogs/?page=10
+- page_size=10
+- takes a page_size param and return the response accordingly.
+
+
+:- LimitOffsetPagination:-
+- /blogs/?limit=10&offset=0
+- limit:- this param controls how many items you want to see in a single page.
+
+- offset :- this parameter tells the api where to start fetching the items from.
+            if the offset=0, you get the first 10 blogs (items 1-10)
+            if the offset=10, you get the first 10 blogs (items 11-20)
+            if the offset=90, you get the first 10 blogs (items 91-100)
+
+
+:- include this in the settings.py file:
+# global Paginations:-
+# global paginations:-
+
+REST_FRAMEWORK={
+
+    # # global paginations:-
+    # we have PageNumber Pagination
+    # 'DEFAULT_PAGINATION_CLASS':'rest_framework.pagination.PageNumberPagination',
+
+    # also we have LimitOffsetPagination
+    'DEFAULT_PAGINATION_CLASS':'rest_framework.pagination.LimitOffsetPagination',
+    'PAGE_SIZE':2,
+}
+
+
+# For Creating a custom Pagination:-
+:- create a pagination.py file inside the main project dirc or in the api folder
+
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
+
+class CustomPagination(PageNumberPagination):
+    page_size_query_param='page_size'
+    page_query_param='page-num'
+    max_page_size=2
+
+    def get_paginated_response(self, data):
+        return Response({
+            'next':self.get_next_link(),
+            'previous':self.get_previous_link(),
+            'count':self.page.paginator.count,
+            'page_size':self.page_size,
+            'results':data
+        })
+
+:- now in the api/views.py file include It
+# viewsets.modelViewSet :- in this we have to write smaller syntax to perform stand crud oper
+class EmployeeViewset(viewsets.ModelViewSet):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+    pagination_class=CustomPagination
+
+
+
+# Filtering :- 
+:- now install django-filter
+- pip install django-filter
+
+:- after installing the django-filter -> register in settings.py file
+ 
+:- use case:-1 -> Filter Employees by designation
+- criteria : Retrive all employees with designation 'software Engineer'
+
+:- Use Case:-2 -> Filter Employees by name
+- criteria : Retrive all employees with name 'John'
+
+:- use case :- 3 ->Filter Employees by name
+- criteria :- retrive all employee with ids between 'EMP002' and 'EMP006'
+
+:- in the settings.py file write this code;-
+REST_FRAMEWORK={
+
+    ...............
+    # Django Filters
+    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend']
+}
+
+:- and thenn inside the api/views.py file 
+# viewsets.modelViewSet :- in this we have to write smaller syntax to perform stand crud oper
+class EmployeeViewset(viewsets.ModelViewSet):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+    pagination_class=CustomPagination
+    filterset_fields = ['designation']
+
+:- in this default filter the problem is we have to write exact keyword that is present in the database.
+:- means in the database if we have 'Software Engineer' then for filter it we have to write 'Software Engineer' -> if we write 'software Engineer' we dont get the results.
+:- So overcome this isssue we have to write the custom filter
+
+
+:- create a file inside the employee folder ( we can create anywhere)
+
+
+## employee/ filters.py
+import django_filters
+from .models import Employee
+
+class EmployeeFilter(django_filters.FilterSet):
+
+# :- use case:-1 -> Filter Employees by designation
+# - criteria : Retrive all employees with designation 'software Engineer'
+    designation= django_filters.CharFilter(field_name='designation',lookup_expr='iexact')
+
+# :- Use Case:-2 -> Filter Employees by name
+# - criteria : Retrive all employees with name 'John'
+    emp_name=django_filters.CharFilter(field_name='emp_name',lookup_expr='icontains')
+
+# :- use case :- 3 ->Filter Employees by name
+# - criteria :- retrive all employee with ids between 'EMP002' and 'EMP006'
+    # id=django_filters.RangeFilter(field_name='id')
+
+    # Creates for filter the emplyees based on the emp_id (which is charfield)
+    # here below we have to specify the method :- (function based on which we want to filter data)
+    # also we can specify the lables for labeling 
+    id_min=django_filters.CharFilter(method='filter_by_id_range',label='From EMP ID')
+    id_max=django_filters.CharFilter(method='filter_by_id_range',label='To EMP ID')
+    
+    class Meta:
+        model=Employee
+        # fields=['designation']  # i have only the designation field filter
+        # fields=['designation','emp_name','id'] 
+        fields=['designation','emp_name','id_min','id_max'] 
+
+    # Define a function for filtering logic
+    def filter_by_id_range(self,queryset,name,value):
+        if name == 'id_min':
+            return queryset.filter(emp_id__gte=value)
+        elif name == 'id_max':
+            return queryset.filter(emp_id__lte=value)
+        
+        return queryset 
+
+
+
+
+:- include the custom filter in the api/views.py file
+# viewsets.modelViewSet :- in this we have to write smaller syntax to perform stand crud oper
+class EmployeeViewset(viewsets.ModelViewSet):
+    queryset=Employee.objects.all()
+    serializer_class=EmployeeSerializer
+
+    # For Pagination
+    pagination_class=CustomPagination
+
+    #  For Applying a default filter
+    # filterset_fields = ['designation']
+
+    # For applying a custom filter
+    filterset_class=EmployeeFilter
+
+
+
+
+# Now create  a search filter
+
+from rest_framework.filters import SearchFilter
+
+
+
+# For Search Filter
+class BlogView(generics.ListCreateAPIView,generics.DestroyAPIView):
+    queryset=Blog.objects.all()
+    serializer_class=BlogSerializer
+    filter_backends=[SearchFilter]
+    search_fields=['blog_title']
+
+:- we can also specify the query param inside the settings.py/REST_FRAMEWORK
+REST_FRAMEWORK={
+
+........
+    # specify the query param
+    'SEARCH_PARAM':'q',
+    # means it display inside the url as 'q' -> ex: 123../api/v1/blogs/q?new
+}
+
+
+
+:- For Ordering:
+
+class BlogView(generics.ListCreateAPIView,generics.DestroyAPIView):
+    queryset=Blog.objects.all()
+    serializer_class=BlogSerializer
+    # filter_backends=[SearchFilter]
+    # search_fields=['blog_title']
+    search_fields=['^blog_title'] # data startswith....
+
+    filter_backends=[SearchFilter,OrderingFilter]
+    ordering_fields=['id']
+
+
+:- we can same here also modify the query param
+:- inside the settings.py file
+
